@@ -1,0 +1,36 @@
+#!/bin/bash
+echo "=== Simple Multi-Log Security Scan with Suggestions ==="
+for log in /var/log/kern.log /var/log/syslog; do
+  if [ -f "$log" ]; then
+    echo "Scanning $log..."
+    grep -iE "segfault|panic|fail|warn|error|fatal|crash" "$log" > "${log##*/}_issues.txt"
+    count=$(wc -l < "${log##*/}_issues.txt")
+    echo "Found $count issues in ${log##*/}."
+    if [ "$count" -gt 0 ]; then
+      head -10 "${log##*/}_issues.txt"
+      # Fast suggestions based on all hits
+      issues=$(tr '[:upper:]' '[:lower:]' < "${log##*/}_issues.txt")
+      echo "$issues" | awk '
+        /segfault/ {print "- Segmentation fault: check drivers and hardware."}
+        /panic/ {print "- Kernel panic: investigate recent changes and hardware health."}
+        /warn/ {print "- Warning: review logs for potential problems."}
+        /fail/ || /error/ || /fatal/ {print "- Error: verify related services or kernel modules."}
+        /crash/ {print "- Crash detected: review software and system stability."}
+      ' | sort -u
+    fi
+    echo ""
+  else
+    echo "$log not found, skipping."
+  fi
+done
+echo "Checking /var/crash/ for crash files..."
+crashes=$(ls /var/crash/*.crash 2>/dev/null)
+if [ -n "$crashes" ]; then
+  echo "Crash files found:"
+  ls -lh /var/crash/*.crash
+else
+  echo "No crash files found."
+fi
+echo ""
+echo "Scan complete. Review *_issues.txt files and crash files if any."
+ 
